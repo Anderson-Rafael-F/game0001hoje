@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pet Interativo com Som</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #1a1a2e; touch-action: none; }
+        canvas { display: block; }
+        #info {
+            position: absolute; top: 10px; left: 10px;
+            color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            pointer-events: none; text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        #audio-status { font-size: 0.8em; color: #aaa; }
+    </style>
+</head>
+<body>
+    <div id="info">
+        Estado: <span id="status">REPOUSO</span><br>
+        <span id="audio-status">Toque na tela para iniciar o áudio</span>
+    </div>
+
+    <audio id="bgMusic" loop>
+        <source src="https://youtu.be/PckLALGzXH8?si=jYL6YQAO-SVemERb" type="audio/mpeg">
+        <source src="" type="audio/mpeg">
+    </audio>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const statusDisplay = document.getElementById('status');
+const audio = document.getElementById('bgMusic');
+const audioInfo = document.getElementById('audio-status');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Configurações
+const gravity = 0.8;
+const friction = 0.85;
+const moveSpeed = 0.8;
+const jumpForce = -16;
+
+// Alvo (Mouse ou Toque)
+const target = { x: canvas.width / 2, y: canvas.height / 2, active: false };
+
+// Tentativa de Autoplay ao interagir
+function startAudio() {
+    audio.play().then(() => {
+        audioInfo.innerText = "🔊 Música Ativada";
+    }).catch(e => console.log("Aguardando interação..."));
+}
+
+class Pet {
+    constructor() {
+        this.x = canvas.width / 2;
+        this.y = canvas.height - 60;
+        this.vx = 0;
+        this.vy = 0;
+        this.size = 50;
+        this.state = 'REPOUSO';
+        this.onGround = false;
+    }
+
+    update() {
+        if (!target.active) {
+            this.state = 'REPOUSO';
+        } else {
+            const distSide = Math.abs((this.x + this.size/2) - target.x);
+            const distUp = (this.y + this.size) - target.y;
+
+            // Lógica de Estados
+            if (distSide > 15) {
+                this.state = 'PERSEGUICAO';
+                if (this.x + this.size/2 < target.x) this.vx += moveSpeed;
+                else this.vx -= moveSpeed;
+            } 
+            else if (distUp > 20 && this.onGround) {
+                this.state = 'PULO';
+                this.vy = jumpForce;
+                this.onGround = false;
+            }
+            else if (distSide <= 15 && distUp <= 50) {
+                this.state = 'REPOUSO';
+            } else {
+                this.state = 'PARADO';
+            }
+        }
+
+        // Física básica
+        this.vy += gravity;
+        this.vx *= friction;
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Limites da tela
+        if (this.y + this.size > canvas.height) {
+            this.y = canvas.height - this.size;
+            this.vy = 0;
+            this.onGround = true;
+        }
+        if (this.x < 0) this.x = 0;
+        if (this.x + this.size > canvas.width) this.x = canvas.width - this.size;
+
+        statusDisplay.innerText = this.state;
+    }
+
+    draw() {
+        const colors = {
+            'REPOUSO': '#4ecdc4',
+            'PERSEGUICAO': '#ff6b6b',
+            'PULO': '#ffe66d',
+            'PARADO': '#1a535c'
+        };
+
+        ctx.fillStyle = colors[this.state];
+        // Desenho do corpo com bordas arredondadas simples
+        ctx.beginPath();
+        ctx.roundRect(this.x, this.y, this.size, this.size, 10);
+        ctx.fill();
+
+        // Olhos seguindo a direção
+        ctx.fillStyle = 'white';
+        let lookDir = this.vx > 0.5 ? 10 : (this.vx < -0.5 ? -10 : 0);
+        ctx.beginPath();
+        ctx.arc(this.x + 15 + lookDir, this.y + 15, 5, 0, Math.PI * 2);
+        ctx.arc(this.x + 35 + lookDir, this.y + 15, 5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+const pet = new Pet();
+
+// Eventos de Mouse
+window.addEventListener('mousemove', (e) => {
+    target.x = e.clientX;
+    target.y = e.clientY;
+    target.active = true;
+    startAudio();
+});
+
+// Eventos de Toque (Celular)
+window.addEventListener('touchstart', (e) => {
+    target.x = e.touches[0].clientX;
+    target.y = e.touches[0].clientY;
+    target.active = true;
+    startAudio();
+}, { passive: false });
+
+window.addEventListener('touchmove', (e) => {
+    target.x = e.touches[0].clientX;
+    target.y = e.touches[0].clientY;
+}, { passive: false });
+
+function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Desenha indicação visual do clique/toque
+    if (target.active) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    pet.update();
+    pet.draw();
+    requestAnimationFrame(animate);
+}
+
+animate();
+
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+</script>
+</body>
+</html>
